@@ -1,8 +1,8 @@
 /** Emit the two client-facing index files the web app boots from:
- *   programs_index.json — slug/name/type/campuses/college/hasPlans
+ *   programs_index.json — slug/name/type/campuses/planCampuses/college/hasPlans
  *   subjects_index.json — course prefix -> courses file path
  * Run after a scrape:  npx tsx scripts/buildIndex.ts [--edition X] */
-import { encodePostings } from "@psu-planner/engine";
+import { campusesOfPlans, encodePostings } from "@psu-planner/engine";
 import fs from "node:fs";
 import path from "node:path";
 import { config } from "../src/config.js";
@@ -26,6 +26,9 @@ for (const sub of ["majors", "minors", "certificates"]) {
       name: p.name,
       type: p.type,
       campuses: p.campuses ?? [],
+      // The campuses its suggested plans are for, as ids (#74): what setup
+      // lists a student's campus's majors by. Empty where no label reads.
+      planCampuses: campusesOfPlans((p.suggestedPlans ?? []).map((s: { campusLabel?: string }) => s.campusLabel ?? "")),
       college: p.college,
       hasPlans: (p.suggestedPlans ?? []).length > 0,
     });

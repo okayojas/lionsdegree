@@ -854,6 +854,28 @@ Final visual identity (supersedes §5.1). User feedback drove it: earlier passes
     planner shares, so the landing page, Connect, About, Privacy and Terms do not download them.
   - **What it weighs:** Sample plans first paint 32.8 KB gzipped (document 15.6, stylesheet
     14.1, script 3.1; it was 28.2), ceiling 39. Landing first paint 23.8 KB, ceiling 28.
+- **Setup asks for the campus first (2026-12-08, #74).** Setup listed all 759 programs and asked
+  about campus afterwards, defaulting a major's plan to its first (usually University Park's).
+  Owner's calls: majors at other campuses set aside under one line, never hidden; minors and
+  certificates unfiltered; the campus preselects a major's plan; the campus is not saved.
+  - **Where the campus comes from:** suggested plans' labels ("… at Abington Campus",
+    "Commonwealth Campuses (except Altoona)", lists, "All Campuses", 2+2 "Ending at University
+    Park"), read by one engine function into campus ids. "Commonwealth Campuses" is every
+    Commonwealth campus less named exceptions; that is how the Bulletin lists start-here,
+    finish-at-University-Park paths, so each Commonwealth campus lists about 130 majors. A label
+    it cannot read covers nothing, never a guess. The pipeline writes the ids into the programs
+    index as `planCampuses` (+1.5 KB gzipped on the 2026-2027 index).
+  - **Measured (2026-2027):** setup lists 383 majors (the 32 with no suggested plan were never
+    listed, since they cannot become a flowchart, and still are not; the spec's story 17 asked
+    for them, and that is the owner's call). 380 match at least one campus; the other 3 have
+    empty plan labels and sit under "Majors at other campuses". All 1,076 distinct labels in
+    both editions were read; only the empty one covers nothing.
+  - **Found by the review, and fixed:** a plan "for University Park and Commonwealth Campuses"
+    was preselected over the campus's own (Elementary Education at Abington), so the most
+    specific plan now wins; the "other campuses" line sat under 130-170 majors, so it is now
+    above the list; a search left its matches at other campuses collapsed, so a search opens
+    them; a campus change overwrote a plan chosen by hand; a campus changed mid-load was
+    ignored. Where the campus has no plan, the dropdown says so.
 - **Undo and Redo (2026-12-08, #73).** Plan history was the only way back from a mistake, and
   few students find it. Owner's calls: every change to the plan in view, with each what-if tab
   its own history; Undo and Redo with Ctrl+Z / Ctrl+Shift+Z (Cmd on a Mac); this visit only, the

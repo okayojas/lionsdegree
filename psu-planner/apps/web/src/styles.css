@@ -634,6 +634,10 @@ input.search-field:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-
 .onboard .prog-list { max-height: 300px; overflow: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .onboard .prog-item { text-align: left; padding: 9px 12px; font-weight: 500; }
 .onboard .prog-item .meta { font-size: var(--fs-xs); color: var(--text-muted); display: block; font-weight: 400; }
+/* Setup's campus step and the line that keeps other campuses' majors (#74). */
+.onboard .campus-pick { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.onboard .campus-pick select { max-width: 22rem; }
+.onboard .prog-elsewhere { margin-top: 8px; text-align: left; padding: 8px 12px; background: none; border-style: dashed; color: var(--text); font-weight: 500; }
 .onboard .picked { border-color: var(--primary); background: var(--primary-tint); color: var(--accent-text); }
 .onboard .import-zone { border: 2px dashed var(--border-strong); border-radius: var(--r); padding: 14px; text-align: center; color: var(--text-muted); font-size: var(--fs-sm); }
 

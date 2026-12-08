@@ -23,13 +23,13 @@ async function setup(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: /AP exams/ })).toBeVisible({ timeout: 30_000 });
 }
 
-const step = (page: Page) => page.getByRole("heading", { name: "8 · Use your plan with your AI (optional)" });
+const step = (page: Page) => page.getByRole("heading", { name: "9 · Use your plan with your AI (optional)" });
 
 test("offers the AI as the last, optional step, after the others and before the build button", async ({ page }) => {
   await setup(page);
   test.skip(!(await accountsHere(page)), "this build has no account service, so there is nothing for an AI to read");
   await expect(step(page)).toBeVisible();
-  const schedule = page.getByRole("heading", { name: /^7 · Already have a schedule/ });
+  const schedule = page.getByRole("heading", { name: /^8 · Already have a schedule/ });
   const build = page.getByRole("button", { name: /build my flowchart/i }).first();
   const at = async (l: ReturnType<Page["getByRole"]>) => (await l.boundingBox())!.y;
   expect(await at(schedule)).toBeLessThan(await at(step(page)));

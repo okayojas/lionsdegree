@@ -35,3 +35,4 @@ export {
   contentsOf, viewOf, foldView, makeCandidate, keepCandidate, candidatesOf, isLegacyCandidate,
   nameForReplacedPlan, nameThatFits, CANDIDATE_NAME_MAX,
 } from "./candidates.js";
+export * from "./campuses.js";

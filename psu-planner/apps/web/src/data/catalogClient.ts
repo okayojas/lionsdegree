@@ -80,6 +80,9 @@ export interface ProgramIndexEntry {
   name: string;
   type: "major" | "minor" | "certificate";
   campuses: string[];
+  /** The campuses its suggested plans are for, as ids (#74). Absent in an
+   * index built before the field existed. */
+  planCampuses?: string[];
   college: string | null;
   hasPlans: boolean;
 }

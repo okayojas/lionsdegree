@@ -41,8 +41,8 @@ const score = (page: Page) => page.getByRole("combobox", { name: `Your score on 
 
 test("asks about AP exams before the classes, and says plainly which classes to select", async ({ page }) => {
   await setup(page);
-  const ap = page.getByRole("heading", { name: "5 · AP exams" });
-  const classes = page.getByRole("heading", { name: "6 · Select the classes you have taken or are taking now" });
+  const ap = page.getByRole("heading", { name: "6 · AP exams" });
+  const classes = page.getByRole("heading", { name: "7 · Select the classes you have taken or are taking now" });
   await expect(ap).toBeVisible();
   await expect(classes).toBeVisible();
   // ABOVE IT ON THE SCREEN, not merely numbered lower.

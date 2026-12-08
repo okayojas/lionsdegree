@@ -39,6 +39,13 @@ sees it, and renaming it would break every plan already saved.
 A Term the student intends to leave empty, for a co-op, leave, or gap year. An
 intentional emptiness, distinct from a Term that merely has nothing in it yet.
 
+**Campus**:
+Where a student takes most of their classes: University Park, World Campus, or
+one of the Commonwealth campuses. A Template is written for one or more
+Campuses, as its Bulletin label says; "Commonwealth Campuses" means all of
+them. Setup asks for it to order the Programs it lists; it is not part of a
+Plan.
+
 **Template**:
 The order and pacing a Program's own published plan suggests. A starting shape,
 not an obligation: we keep its ordering and discard its spacing.

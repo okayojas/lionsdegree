@@ -4,7 +4,8 @@
  * major-switchers), and search for any that is not listed -> an existing
  * schedule, optional -> connecting your own AI, optional -> generate. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { generatePlan, RCL_SEQUENCE, type Catalog, type ProgramTemplate, type ReqSection } from "@psu-planner/engine";
+import { CAMPUSES, generatePlan, planIndexForCampus, RCL_SEQUENCE, type Catalog, type ProgramTemplate, type ReqSection } from "@psu-planner/engine";
+import { programGroups } from "../data/campusPrograms";
 import { parseProgramLink } from "../data/deepLink";
 import { noteNewPlan } from "../data/planCount";
 import { currentEdition, loadAuditIndex, loadCoverage, loadEditions, loadProgram, loadProgramsIndex, loadSubject, setCatalogEdition } from "../data/catalogClient";
@@ -110,6 +111,16 @@ export function Onboarding() {
   const [picked, setPicked] = useState<ProgramIndexEntry[]>([]);
   const [loaded, setLoaded] = useState<PipelineProgram[]>([]);
   const [campusChoice, setCampusChoice] = useState<Record<string, number>>({});
+  /** The student's campus (#74), or null for "I'm not sure yet". Not saved
+   * on the plan: it orders setup's list and picks a major's campus plan. */
+  const [campus, setCampus] = useState<string | null>(null);
+  // Read by async loads, so a campus changed mid-load is the one they use.
+  const campusNow = useRef<string | null>(null);
+  campusNow.current = campus;
+  const [showElsewhere, setShowElsewhere] = useState(false);
+  /** Majors whose campus plan the student chose by hand: a campus change
+   * leaves those alone. */
+  const planByHand = useRef(new Set<string>());
   const [startTerm, setStartTerm] = useState<"Fall" | "Spring">(defaultStartTerm().term);
   const [startYear, setStartYear] = useState(defaultStartTerm().year);
   const [completed, setCompleted] = useState<Set<string>>(new Set());
@@ -257,19 +268,45 @@ export function Onboarding() {
     if (failed.length) setLinkMissing((cur) => [...cur, ...failed.map((p) => p.slug)]);
     if (!ok.length) return;
     setPicked(ok);
-    setLoaded(progs.filter((x): x is PipelineProgram => !!x));
+    const got = progs.filter((x): x is PipelineProgram => !!x);
+    setLoaded(got);
+    setCampusChoice(Object.fromEntries(got.map((x) => [x.slug, planFor(x, campusNow.current)])));
   }
 
-  const matches = useMemo(() => {
-    if (!index) return [];
-    const q = query.toLowerCase().trim();
-    const majors = index.filter((p) => p.type === "major" && p.hasPlans);
-    const minors = index.filter((p) => p.type === "minor");
-    const certs = index.filter((p) => p.type === "certificate");
-    const pool = [...majors, ...minors, ...certs];
-    if (!q) return majors.slice(0, 30);
-    return pool.filter((p) => p.name.toLowerCase().includes(q) || p.slug.includes(q)).slice(0, 30);
-  }, [index, query]);
+  const searching = query.trim().length > 0;
+  const elsewhereOpen = showElsewhere || searching;
+  const groups = useMemo(
+    () => (index ? programGroups(index, campus, query) : { here: [], others: [], elsewhere: [] }),
+    [index, campus, query],
+  );
+
+  /** A major's campus plan, for the student's campus where it has one. */
+  const planFor = (prog: PipelineProgram, where: string | null): number => {
+    const labels = (prog.suggestedPlans ?? []).map((sp) => sp.campusLabel ?? "");
+    return (where ? planIndexForCampus(labels, where) : null) ?? 0;
+  };
+  // A campus chosen or changed after a major was picked moves its plan too,
+  // unless the student chose that plan by hand.
+  useEffect(() => {
+    if (!loaded.length) return;
+    setCampusChoice((cur) => Object.fromEntries(
+      loaded.map((p) => [p.slug, planByHand.current.has(p.slug) ? (cur[p.slug] ?? 0) : planFor(p, campus)]),
+    ));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campus]);
+
+  const progButton = (p: ProgramIndexEntry) => (
+    <button
+      key={p.slug}
+      className={`prog-item${picked.some((x) => x.slug === p.slug) ? " picked" : ""}`}
+      onClick={() => togglePick(p)}
+    >
+      {p.name}
+      <span className="meta">
+        {p.type}{p.college ? ` · ${p.college}` : ""}{p.campuses.length ? ` · ${p.campuses.slice(0, 3).join(", ")}${p.campuses.length > 3 ? "…" : ""}` : ""}
+      </span>
+    </button>
+  );
 
   const togglePick = async (p: ProgramIndexEntry) => {
     setError(null);
@@ -285,6 +322,7 @@ export function Onboarding() {
         p.slug,
       );
       setLoaded((cur) => [...cur, prog]);
+      setCampusChoice((cur) => ({ ...cur, [p.slug]: planFor(prog, campusNow.current) }));
     } catch {
       setError(`Could not load ${p.name}.`);
       setPicked((cur) => cur.filter((x) => x.slug !== p.slug));
@@ -469,7 +507,22 @@ export function Onboarding() {
       </div>
 
       <div className="step">
-        <h3>2 · Your major(s) and minor(s)</h3>
+        <h3>2 · Your campus</h3>
+        <label className="campus-pick">
+          <span>Where will you take most of your classes?</span>
+          <select value={campus ?? ""} onChange={(e) => { setCampus(e.target.value || null); setShowElsewhere(false); }}>
+            <option value="">I'm not sure yet</option>
+            {CAMPUSES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <p className="desc" style={{ margin: "6px 0 0", color: "var(--muted)", fontSize: 12.5 }}>
+          Your campus's majors are listed first. Starting here and finishing at another campus? Those majors are
+          still there, under "Majors at other campuses".
+        </p>
+      </div>
+
+      <div className="step">
+        <h3>3 · Your major(s) and minor(s)</h3>
         <input
           className="search-field"
           placeholder="Search majors and minors — e.g. Computer Science"
@@ -477,21 +530,33 @@ export function Onboarding() {
           onChange={(e) => setQuery(e.target.value)}
           style={{ width: "100%" }}
         />
+        {/* ABOVE THE LIST, not at its foot: a campus has 130-170 majors, and
+            a line under them all is a line nobody scrolls to (#74 review).
+            A search opens it, so typing a major's name always finds it. */}
+        {campus && groups.elsewhere.length > 0 && (
+          <button
+            type="button"
+            className="prog-elsewhere"
+            aria-expanded={elsewhereOpen}
+            aria-controls="prog-elsewhere-list"
+            onClick={() => setShowElsewhere(!showElsewhere)}
+            disabled={searching}
+          >
+            <span aria-hidden="true">{elsewhereOpen ? "▾" : "▸"}</span> Majors at other campuses ({groups.elsewhere.length})
+          </button>
+        )}
         <div className="prog-list">
           {!index && !error && <div style={{ color: "var(--muted)" }}>Loading programs…</div>}
-          {matches.map((p) => (
-            <button
-              key={p.slug}
-              className={`prog-item${picked.some((x) => x.slug === p.slug) ? " picked" : ""}`}
-              onClick={() => togglePick(p)}
-            >
-              {p.name}
-              <span className="meta">
-                {p.type}{p.college ? ` · ${p.college}` : ""}{p.campuses.length ? ` · ${p.campuses.slice(0, 3).join(", ")}${p.campuses.length > 3 ? "…" : ""}` : ""}
-              </span>
-            </button>
-          ))}
+          {index && campus && !groups.here.length && !groups.others.length && (
+            <div style={{ color: "var(--muted)" }}>No majors at {CAMPUSES.find((c) => c.id === campus)?.name} match that.</div>
+          )}
+          {[...groups.here, ...groups.others].map(progButton)}
         </div>
+        {campus && elsewhereOpen && groups.elsewhere.length > 0 && (
+          <div className="prog-list" id="prog-elsewhere-list" aria-label="Majors at other campuses" role="group">
+            {groups.elsewhere.map(progButton)}
+          </div>
+        )}
         {picked.length > 0 && (
           <p style={{ fontSize: 12.5, color: "var(--muted)" }}>Selected: {picked.map((p) => p.name).join(" + ")}</p>
         )}
@@ -499,19 +564,27 @@ export function Onboarding() {
 
       {loaded.some((p) => (p.suggestedPlans ?? []).length > 1) && (
         <div className="step">
-          <h3>3 · Campus plan</h3>
+          <h3>4 · Campus plan</h3>
           {loaded.filter((p) => (p.suggestedPlans ?? []).length > 1).map((p) => (
             <div key={p.slug} style={{ marginBottom: 8 }}>
               <div style={{ fontSize: 12.5, marginBottom: 4 }}>{p.name}</div>
               <select
                 aria-label={`Campus plan for ${p.name}`}
                 value={campusChoice[p.slug] ?? 0}
-                onChange={(e) => setCampusChoice({ ...campusChoice, [p.slug]: Number(e.target.value) })}
+                onChange={(e) => {
+                  planByHand.current.add(p.slug);
+                  setCampusChoice({ ...campusChoice, [p.slug]: Number(e.target.value) });
+                }}
               >
                 {p.suggestedPlans.map((sp, i) => (
                   <option key={i} value={i}>{sp.campusLabel || `Plan ${i + 1}`}</option>
                 ))}
               </select>
+              {campus && planIndexForCampus(p.suggestedPlans.map((sp) => sp.campusLabel ?? ""), campus) === null && (
+                <p className="desc" style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--muted)" }}>
+                  The Bulletin has no plan for {CAMPUSES.find((c) => c.id === campus)?.name}; showing its first plan. Choose another if it fits better.
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -525,7 +598,7 @@ export function Onboarding() {
           were a Scholar at all. The plan then scheduled requirements they
           had already met. */}
       <div className="step">
-        <h3>4 · Schreyer Honors College (optional)</h3>
+        <h3>5 · Schreyer Honors College (optional)</h3>
         <p style={{ fontSize: 12.5, color: "var(--muted)", margin: "0 0 8px" }}>
           Scholars take the honors Rhetoric &amp; Civic Life sequence instead of ENGL 15 and CAS 100, and get
           honors sections scheduled automatically so the per-year honors-credit requirement is met. Asked
@@ -558,7 +631,7 @@ export function Onboarding() {
           here, it ticks those courses in the list below, so by the time
           they are asked what they have taken, part of the answer is done. */}
       <div className="step">
-        <h3>5 · AP exams</h3>
+        <h3>6 · AP exams</h3>
         <p className="step-help">
           Choose each AP exam you have taken, then your score. The Penn State courses it counts
           for are ticked for you in the next step. Skip this if you took none.
@@ -581,7 +654,7 @@ export function Onboarding() {
       </div>
 
       <div className="step">
-        <h3>6 · Select the classes you have taken or are taking now</h3>
+        <h3>7 · Select the classes you have taken or are taking now</h3>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
           <label>Your next term{" "}
             <select value={startTerm} onChange={(e) => setStartTerm(e.target.value as "Fall" | "Spring")}>
@@ -710,7 +783,7 @@ export function Onboarding() {
       </div>
 
       <div className="step">
-        <h3>7 · Already have a schedule? (optional)</h3>
+        <h3>8 · Already have a schedule? (optional)</h3>
         <div className="import-zone">
           Upload your existing plan or transcript export — Excel, CSV, or plain text. Every PSU course
           code found in it is marked as completed.
@@ -776,7 +849,7 @@ export function Onboarding() {
 
       {/* Optional, and last: it needs a plan saved to an account, which
           comes after the button below. Not shown where there are no accounts. */}
-      {syncConfigured && <ConnectAiStep number={8} />}
+      {syncConfigured && <ConnectAiStep number={9} />}
 
       {linkMissing.length > 0 && (
         /* An assistant named something the catalog does not have. Said out
