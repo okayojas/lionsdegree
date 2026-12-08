@@ -854,6 +854,31 @@ Final visual identity (supersedes §5.1). User feedback drove it: earlier passes
     planner shares, so the landing page, Connect, About, Privacy and Terms do not download them.
   - **What it weighs:** Sample plans first paint 32.8 KB gzipped (document 15.6, stylesheet
     14.1, script 3.1; it was 28.2), ceiling 39. Landing first paint 23.8 KB, ceiling 28.
+- **Undo and Redo (2026-12-08, #73).** Plan history was the only way back from a mistake, and
+  few students find it. Owner's calls: every change to the plan in view, with each what-if tab
+  its own history; Undo and Redo with Ctrl+Z / Ctrl+Shift+Z (Cmd on a Mac); this visit only, the
+  last 50 changes.
+  - **Recorded at the write path**, before every student change: the ordinary edit path, and
+    the re-optimize, Program and master's-degree writers. Loads, repairs and conversions are not
+    recorded. An undo is an ordinary write with a new Revision, so it is saved, synced and in
+    Plan history; it keeps the current list of what-ifs, because making or deleting a tab is
+    not an undoable change.
+  - **What clears it:** anything that replaces the plan wholesale (a load, start over, Plan
+    history, adopting the account's plan, the assistant's own "Undo AI changes"). Keeping a
+    what-if clears both swapped tabs; deleting one clears its own.
+  - **Shortcuts** do nothing while the student is typing in a field or a dialog is open.
+  - **Found by the review, and fixed:** pan and zoom write the view on every slider tick and
+    filled history with invisible steps, pushing real changes out; renaming a what-if was a step
+    whose undo did nothing; marking a course completed made two steps (the change, then the
+    automatic re-plan labelled as if the student had asked for it). Now only a change to the
+    plan's contents is a step, and the automatic re-plan folds into the change that caused it.
+    Moves, removals, completions and additions carry their own labels. The search field's focus
+    ring was strengthened, since its rest and focus borders are now the same blue.
+  - **Not done:** undo does not refuse while a re-plan or Program change is being worked out
+    (story 26); the writer refuses instead, as every async writer does when the plan moves under
+    it. The spec's own "no new locking" decision.
+- **Search fields are petrol blue at rest (2026-12-08, #72 follow-up).** The owner wanted them
+  seen before they are touched; the border is --primary in each theme, tested.
 - **Search fields you can see, and a course counted toward an elective the Bulletin doesn't list
   (2026-12-08, #72).**
   - **Search fields:** the four searches (courses, a course already taken, and programs in setup

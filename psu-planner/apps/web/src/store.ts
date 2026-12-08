@@ -11,6 +11,7 @@ import {
   keepCandidate as swapWithPlan, makeCandidate, nameThatFits, viewOf,
   type Candidate, type LegacyCandidate, type PlanContents,
 } from "@psu-planner/engine";
+import { UndoHistory, labelFor, tabOf } from "./data/undoHistory";
 import { loadCatalogFor, loadCoverage, loadEditions, loadFlowchartPatterns, loadIug, loadProgramBySlug, loadProgramsIndex, setCatalogEdition } from "./data/catalogClient";
 import { schedulePush } from "./data/sync";
 
@@ -133,7 +134,10 @@ interface PlannerState {
   /** Repack the current plan into the fewest <=19-credit terms, keeping the
    * flowchart's difficulty order and capstone at the end. Pass a term
    * target to spread the work across exactly that many terms (best effort). */
-  optimizeNow: (targetTerms?: number) => Promise<string>;
+  /** `followUp`: a re-plan the planner runs itself right after a student's
+   * change (marking a course completed). Not an undo step of its own: the
+   * student's change already recorded the plan as it was before both. */
+  optimizeNow: (targetTerms?: number, opts?: { followUp?: boolean }) => Promise<string>;
   autoReoptimize: () => void;
   /** Edit the plan in view: the student's Plan, or the what-if they have
    * open (#69). It used to refuse with a what-if open; a what-if is a copy
@@ -141,7 +145,16 @@ interface PlannerState {
    *
    * Returns whether anything was written (`false` only where there is no
    * plan at all). */
-  mutatePlan: (fn: (plan: PlanDoc) => void) => boolean;
+  mutatePlan: (fn: (plan: PlanDoc) => void, opts?: { cause?: string }) => boolean;
+  /** Undo and Redo for the plan in view (#73): the labels of what each would
+   * take back or replay on this tab, or null where there is nothing. */
+  undoable: { undo: string | null; redo: string | null };
+  /** Step the plan in view back one change. Says what was undone. */
+  undo: () => string;
+  /** Replay the change last undone. Says what was redone. */
+  redo: () => string;
+  /** Forget every tab's undo history (a plan replaced wholesale). */
+  forgetUndo: () => void;
   /** Marking complete removes the course from future terms (it already
    * happened — don't keep scheduling it); unmarking re-adds it to the first
    * term so it isn't lost. */
@@ -335,16 +348,54 @@ export const usePlanner = create<PlannerState>((set, get) => {
    * document, leaving the Plan's own contents as they were. Every edit the
    * planner makes comes through here or calls `persist` itself, so none of
    * them has to ask which tab is open. */
-  const writePlan = (fn: (plan: PlanDoc) => void, opts?: { cause?: string }): boolean => {
+  /** UNDO (#73). Before a change to the plan in view, keep it as it is, on
+   * this tab's history. Every writer of a student's change calls this just
+   * before it saves; loads, repairs and conversions do not. */
+  const history = new UndoHistory();
+  const refreshUndo = () => set({ undoable: history.peek(tabOf(get().candidateId)) });
+  const remember = (cause?: string) => {
+    const before = get().plan;
+    if (!before) return;
+    history.record(tabOf(get().candidateId), before, labelFor(cause));
+    refreshUndo();
+  };
+
+  const contentsKey = (p: PlanDoc): string => {
+    const { id: _i, rev: _r, updatedAt: _u, view: _v, candidates: _c, ...rest } = p;
+    return JSON.stringify(rest);
+  };
+
+  const writePlan = (fn: (plan: PlanDoc) => void, opts?: { cause?: string; record?: boolean }): boolean => {
     const plan = get().plan;
     if (!plan) return false;
     const next: PlanDoc = structuredClone(plan);
     fn(next);
     next.rev += 1;
     next.updatedAt = new Date().toISOString();
+    // Only a change a student can see is an undo step. Not the view (pan
+    // and zoom write on every tick of a slider, and would push every real
+    // change out of history), not the list of what-ifs (putBack keeps it,
+    // so undoing a rename would do nothing), and not a write that changed
+    // nothing at all.
+    if (opts?.record !== false && contentsKey(plan) !== contentsKey(next)) remember(opts?.cause);
     persist(next, opts?.cause);
     set({ plan: next, ...recompute(next, get().catalog) });
     return true;
+  };
+
+  /** Put a recorded version of the plan in view back, as an ordinary saved,
+   * synced write with a new Revision (#73). Everything but the list of
+   * what-ifs: making or deleting one is not an undoable change, so an older
+   * version's list must not bring one back or take one away. */
+  const putBack = (version: PlanDoc, cause: string) => {
+    writePlan((p) => {
+      const { id: _id, rev: _rev, updatedAt: _at, candidates: _c, view: _v, ...contents } = structuredClone(version);
+      const keep = { id: p.id, rev: p.rev, updatedAt: p.updatedAt, candidates: p.candidates, view: p.view };
+      for (const k of Object.keys(p)) delete (p as unknown as Record<string, unknown>)[k];
+      Object.assign(p, contents, keep);
+      if (!keep.candidates) delete p.candidates;
+    }, { cause, record: false });
+    refreshUndo();
   };
 
   /** The plan in view with one Program changed for another, worked out on
@@ -408,9 +459,11 @@ export const usePlanner = create<PlannerState>((set, get) => {
     const view = id ? viewOf(stored, id) : null;
     if (id && view) {
       set({ candidateId: id, home: contentsOf(stored), plan: view, ...recompute(view, get().catalog) });
+      refreshUndo();
       return true;
     }
     set({ candidateId: null, home: null, plan: stored, ...recompute(stored, get().catalog) });
+    refreshUndo();
     return false;
   };
 
@@ -469,6 +522,10 @@ export const usePlanner = create<PlannerState>((set, get) => {
     const swapped = swapWithPlan(stored, id, replacedId, new Date().toISOString());
     if (!swapped) return "That what-if is no longer on this plan.";
     const replacedName = candidatesOf(swapped).find((c) => c.id === replacedId)?.name ?? "";
+    // The swap moves contents between the two tabs, so neither history
+    // describes what is in it any more.
+    history.forget(tabOf(id));
+    history.forget(tabOf(null));
     writeStored(swapped, `kept the what-if "${candidate.name}"`, null);
     await get().refreshCatalog();
     return (
@@ -485,6 +542,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     const open = get().candidateId;
     const stored = structuredClone(storedFrom(view));
     stored.candidates = (stored.candidates ?? []).filter((c) => c.id !== id);
+    history.forget(tabOf(id));
     writeStored(stored, "deleted a what-if", open === id ? null : open);
   },
 
@@ -552,6 +610,9 @@ export const usePlanner = create<PlannerState>((set, get) => {
     // would leave a Candidate id pointing at nothing, or worse at a
     // same-named one belonging to another plan.
     set({ candidateId: null, home: null });
+    // And different history: undo must never put back a piece of another plan.
+    history.forgetAll();
+    refreshUndo();
     persist(plan, opts?.optimize ? "generated" : "set plan");
     if (!plan) {
       // Starting over: drop the previous plan's edition pin too. Without this
@@ -697,7 +758,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     }
   },
 
-  optimizeNow: async (targetTerms?: number) => {
+  optimizeNow: async (targetTerms?: number, opts?: { followUp?: boolean }) => {
     const started = get().plan;
     if (!started) return "No plan yet.";
     const catalog = get().catalog;
@@ -713,6 +774,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     // on the final layout (in-place swaps, no re-pack needed).
     const honors = plan.honors ? applyHonorsUpgrades(plan, catalog) : null;
     const next: PlanDoc = { ...plan, rev: started.rev + 1, updatedAt: new Date().toISOString() };
+    if (!opts?.followUp) remember("optimize");
     persist(next, "optimize");
     set({ plan: next, ...recompute(next, catalog) });
     let base: string;
@@ -735,18 +797,41 @@ export const usePlanner = create<PlannerState>((set, get) => {
     const plan = get().plan;
     if (!plan) return;
     if (Object.keys(plan.moves).length === 0) {
-      void get().optimizeNow().then((msg) => set({ repairNote: `Schedule updated — ${msg}` }));
+      void get().optimizeNow(undefined, { followUp: true }).then((msg) => set({ repairNote: `Schedule updated — ${msg}` }));
     } else {
       set({ repairNote: "Course completed. You've arranged cards manually, so I didn't reshuffle — Menu → Optimize when ready." });
     }
   },
 
-  mutatePlan: (fn) => {
+  mutatePlan: (fn, opts) => {
     // ONE PATH (#69). The plan in view is what this writes: the student's
     // Plan, or the what-if they have open. There used to be a guard here
     // that refused with a what-if open; a what-if is a copy now, and takes
     // any edit a plan takes.
-    return writePlan(fn);
+    return writePlan(fn, opts);
+  },
+
+  undoable: { undo: null, redo: null },
+
+  undo: () => {
+    const current = get().plan;
+    const e = current ? history.takeUndo(tabOf(get().candidateId), current) : null;
+    if (!e) return "Nothing to undo.";
+    putBack(e.view, "undo");
+    return `Undid ${e.label}.`;
+  },
+
+  redo: () => {
+    const current = get().plan;
+    const e = current ? history.takeRedo(tabOf(get().candidateId), current) : null;
+    if (!e) return "Nothing to redo.";
+    putBack(e.view, "redo");
+    return `Redid ${e.label}.`;
+  },
+
+  forgetUndo: () => {
+    history.forgetAll();
+    refreshUndo();
   },
 
   markCompleted: (code, done) => {
@@ -772,7 +857,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
         // blind re-add for exactly those. Same function, both cases.
         unrecordPriorCredit(p, [code]);
       }
-    });
+    }, { cause: `${done ? "marking" : "unmarking"} ${get().catalog[code]?.display ?? code} ${done ? "completed" : ""}`.trim() });
   },
 
   bulkComplete: (codes) => {
@@ -782,7 +867,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
         p.completed[code] = true;
         clearSatisfiedCards(p, code, coverage);
       }
-    });
+    }, { cause: "marking courses completed" });
     if (codes.length) get().autoReoptimize();
   },
 
@@ -830,7 +915,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
         const spec = t.items.find((it) => "code" in it && it.code === id) as CourseSpec | undefined;
         if (spec) { p.removedSpecs = { ...(p.removedSpecs ?? {}), [id]: structuredClone(spec) }; break; }
       }
-    });
+    }, { cause: "removing a course" });
   },
 
   restoreItem: (id) => {
@@ -848,7 +933,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
         reAdded = true;
       }
       if (p.removedSpecs) delete p.removedSpecs[id];
-    });
+    }, { cause: "restoring a course" });
     // A course put back into term 0 needs the optimizer to flow it into place
     // (guarded so a manually arranged chart isn't reshuffled).
     if (reAdded) get().autoReoptimize();
@@ -892,12 +977,12 @@ export const usePlanner = create<PlannerState>((set, get) => {
   },
 
   moveItem: async (itemId, termIndex) => {
-    get().mutatePlan((p) => { p.moves[itemId] = termIndex; });
+    get().mutatePlan((p) => { p.moves[itemId] = termIndex; }, { cause: "moving a course" });
   },
 
   addCourseAt: async (code, termIndex) => {
     const display = get().catalog[code]?.display ?? code;
-    if (!get().mutatePlan((p) => { p.added.push({ code, sem: termIndex }); })) return "";
+    if (!get().mutatePlan((p) => { p.added.push({ code, sem: termIndex }); }, { cause: `adding ${display}` })) return "";
     await get().refreshCatalog();
     const label = get().plan?.terms[termIndex]?.label ?? "your plan";
     return `Added ${display} to ${label}.`;
@@ -905,14 +990,14 @@ export const usePlanner = create<PlannerState>((set, get) => {
 
   fillSlotWith: async (slotId, code, label) => {
     const display = get().catalog[code]?.display ?? code;
-    if (!get().mutatePlan((p) => fillSlot(p, slotId, code))) return "";
+    if (!get().mutatePlan((p) => fillSlot(p, slotId, code), { cause: `filling your ${label} with ${display}` })) return "";
     await get().refreshCatalog();
     return `Filled your ${label} slot with ${display}.`;
   },
 
   countSlotWith: async (slotId, code, label, program) => {
     const display = get().catalog[code]?.display ?? code;
-    if (!get().mutatePlan((p) => countIntoSlot(p, slotId, code, program, label))) return "";
+    if (!get().mutatePlan((p) => countIntoSlot(p, slotId, code, program, label), { cause: `counting ${display} toward ${label}` })) return "";
     await get().refreshCatalog();
     return `Counted ${display} toward your ${label}. It isn't on the Bulletin's list, so confirm it with your adviser.`;
   },
@@ -980,6 +1065,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     if (!stillInView(plan)) return MOVED;
     next.rev = plan.rev + 1;
     next.updatedAt = new Date().toISOString();
+    remember(`add program ${slug}`);
     persist(next, `add program ${slug}`);
     set({ plan: next, catalog, ...recompute(next, catalog) });
     return res.note;
@@ -1016,6 +1102,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     if (!stillInView(plan)) return MOVED;
     next.rev = plan.rev + 1;
     next.updatedAt = new Date().toISOString();
+    remember(`remove program ${slug}`);
     persist(next, `remove program ${slug}`);
     set({ plan: next, ...recompute(next, catalog) });
     return res.note;
@@ -1040,6 +1127,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     if (!stillInView(before)) return MOVED;
     out.next.rev = before.rev + 1;
     out.next.updatedAt = new Date().toISOString();
+    remember(`change program ${from} to ${to}`);
     persist(out.next, `change program ${from} to ${to}`);
     set({ plan: out.next, catalog: out.catalog, ...recompute(out.next, out.catalog) });
     return out.res.note;
@@ -1103,6 +1191,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     optimizeSchedule(plan, catalog, { maxCredits: 19, patterns }); // re-flow UG half; grad terms preserved
     if (!stillInView(started)) return MOVED;
     const next: PlanDoc = { ...plan, rev: started.rev + 1, updatedAt: new Date().toISOString() };
+    remember(`attach IUG ${slug}`);
     persist(next, `attach IUG ${slug}`);
     set({ plan: next, catalog, ...recompute(next, catalog) });
     return res.note;
@@ -1118,6 +1207,7 @@ export const usePlanner = create<PlannerState>((set, get) => {
     optimizeSchedule(plan, catalog, { maxCredits: 19, patterns });
     if (!stillInView(started)) return MOVED;
     const next: PlanDoc = { ...plan, rev: started.rev + 1, updatedAt: new Date().toISOString() };
+    remember("detach IUG");
     persist(next, "detach IUG");
     set({ plan: next, ...recompute(next, catalog) });
     return "Removed the master's degree — back to your bachelor's plan.";

@@ -16,6 +16,7 @@ import { PlanCanvas } from "./components/PlanCanvas";
 import { Dialog } from "./components/Dialog";
 import { CourseModal } from "./components/CourseModal";
 import { SlotFillPicker, type SlotFill } from "./components/SlotFillPicker";
+import { UndoButtons } from "./components/UndoButtons";
 import { SearchBox } from "./components/SearchBox";
 import { SidePanel } from "./components/SidePanel";
 import { ImportModal } from "./components/ImportModal";
@@ -336,6 +337,7 @@ export default function App() {
           </span>
           <div className="bar"><div className="fill" style={{ width: total ? `${(done / total) * 100}%` : 0 }} /></div>
         </div>
+        <UndoButtons onSay={setToast} />
         <button onClick={() => switchView(view === "canvas" ? "list" : "canvas")} aria-pressed={view === "list"}>
           {view === "canvas" ? "List view" : "Flowchart view"}
         </button>

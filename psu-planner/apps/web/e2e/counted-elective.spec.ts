@@ -35,6 +35,16 @@ async function expectSearchLook(field: Locator, where: string): Promise<void> {
   await expect(field, where).toBeVisible();
   await expect(field, `${where}: no magnifier`).toHaveCSS("background-image", /svg/);
   expect(await borderContrast(field), `${where}: the border disappears into the page`).toBeGreaterThanOrEqual(3);
+  // Petrol blue before it is touched, so a student sees it is there.
+  const petrol = await field.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--primary)";
+    document.body.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  });
+  await expect(field, `${where}: not blue at rest`).toHaveCSS("border-top-color", petrol);
 }
 
 test.describe("search fields stand out", () => {
