@@ -63,6 +63,7 @@ export function SearchBox({ onPick }: { onPick: (course: Course) => void }) {
   return (
     <div className="searchbox" ref={boxRef}>
       <input
+        className="search-field"
         placeholder={loading ? "Loading catalog…" : "Search courses by code or description"}
         value={q}
         onChange={(e) => onChange(e.target.value)}

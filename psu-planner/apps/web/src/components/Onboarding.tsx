@@ -471,6 +471,7 @@ export function Onboarding() {
       <div className="step">
         <h3>2 · Your major(s) and minor(s)</h3>
         <input
+          className="search-field"
           placeholder="Search majors and minors — e.g. Computer Science"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

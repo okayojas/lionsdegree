@@ -1,7 +1,7 @@
 /** Right-hand side panel: AI advisor chat + degree audit tabs. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { auditProgram, buildPool, type AuditResult, type ReqSection } from "@psu-planner/engine";
+import { COUNTED_NOTE, auditProgram, buildPool, countedCourses, type AuditResult, type ReqSection } from "@psu-planner/engine";
 import { useChat } from "../chat/useChat";
 import { ChatMarkdown } from "../chat/ChatMarkdown";
 import { loadAuditIndex, loadCoverage, loadProgramBySlug } from "../data/catalogClient";
@@ -171,7 +171,7 @@ function AuditTab({ onChangeProgram }: { onChangeProgram?: (slug: string) => voi
         const results: { slug: string; name: string; audit: AuditResult }[] = [];
         for (const slug of plan.programs) {
           const prog = await loadProgramBySlug<{ name: string; requirementSections: ReqSection[] }>(slug);
-          if (prog) results.push({ slug, name: prog.name, audit: auditProgram(prog.requirementSections, pool, cat, coveredBy) });
+          if (prog) results.push({ slug, name: prog.name, audit: auditProgram(prog.requirementSections, pool, cat, coveredBy, countedCourses(plan, slug)) });
         }
         if (alive) setAudits(results);
       } catch (e) {
@@ -257,6 +257,9 @@ function AuditTab({ onChangeProgram }: { onChangeProgram?: (slug: string) => voi
                     {r.status === "done" ? "✓ " : r.status === "in-progress" ? "◐ " : r.status === "manual" ? "? " : "○ "}
                     {r.label}
                     {r.used.length > 0 && <span style={{ color: "var(--muted)" }}> — {r.used.join(", ")}</span>}
+                    {r.counted?.length ? (
+                      <span className="audit-counted"> {r.counted.join(", ")}: {COUNTED_NOTE}</span>
+                    ) : null}
                   </li>
                 ))}
               </ul>

@@ -11,6 +11,8 @@ import fs from "node:fs";
 import {
   astCourses,
   auditProgram,
+  COUNTED_NOTE,
+  countedCourses,
   buildItems,
   buildPool,
   buildSchedule,
@@ -1169,10 +1171,13 @@ export async function executeTool(
         programs: plan.programs.map((slug) => {
           const prog = data.programs[slug];
           if (!prog) return { slug, error: `not in the ${data.edition} catalog` };
-          const audit = auditProgram(prog.requirementSections, pool, cat, data.coveredBy);
+          const audit = auditProgram(prog.requirementSections, pool, cat, data.coveredBy, countedCourses(plan, slug));
           return { slug, name: prog.name, total_credits: prog.totalCredits, audit };
         }),
         note: "An item reported as unknown is one we could not evaluate, not one that is satisfied.",
+        counted_note:
+          `A rule's \`counted\` lists courses the student counted toward it that are not on the Bulletin's list. ${COUNTED_NOTE} ` +
+          "Tell the student which ones when you report that requirement as met.",
       };
     }
 

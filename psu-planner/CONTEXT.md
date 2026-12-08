@@ -123,6 +123,14 @@ A Pool is one of six kinds:
   Adviser requirements are excluded from coverage because they have no answer
   by design, Unreadable ones are work still to do.
 
+**Counted course**:
+A Course the student put in a Slot although the Slot's Pool does not list it,
+because departments approve courses before the Bulletin names them. It counts
+toward the requirement behind the Slot, and is always shown as the student's
+call, to be confirmed with an adviser. Emptying the Slot ends it.
+_Avoid_: override, substitution. Nothing is overridden; the student is saying
+the list is behind.
+
 **Suggestion**:
 A Course offered to the student for a particular Slot, ranked by how well it
 fits their Plan. Never a claim that the course runs in that Term: we cannot see

@@ -286,6 +286,7 @@ export function ProgramsModal({ onClose, onToast, changing: startChanging = null
             )}
           </p>
           <input
+            className="search-field"
             placeholder="Search majors, minors and certificates"
             aria-label={changing ? `Search for the program to change ${nameOf(changing)} to` : "Search programs to add"}
             value={query}

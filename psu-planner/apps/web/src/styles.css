@@ -115,6 +115,12 @@
   --green: var(--success); --amber: var(--warning); --red: var(--danger);
   --green-bg: var(--success-bg); --amber-bg: var(--warning-bg); --red-bg: var(--danger-bg);
 
+  /* SEARCH FIELDS (#72). The quiet --border made them vanish into the page;
+     these clear 3:1 against --surface and --bg (WCAG 1.4.11), tested in
+     e2e/counted-elective.spec.ts. The icon is a data: URI, which img-src allows. */
+  --search-border: #6b6353;
+  --search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d627f' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E");
+
   color-scheme: light;
 }
 
@@ -137,6 +143,8 @@
     --shadow-sm: 0 1px 2px hsl(var(--shadow-color) / .4);
     --shadow: 0 2px 12px hsl(var(--shadow-color) / .45);
     --shadow-lg: 0 18px 50px hsl(var(--shadow-color) / .55);
+    --search-border: #b0a89a;
+    --search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238dc1d8' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
 }
@@ -157,6 +165,8 @@
   --shadow-sm: 0 1px 2px hsl(var(--shadow-color) / .4);
   --shadow: 0 2px 12px hsl(var(--shadow-color) / .45);
   --shadow-lg: 0 18px 50px hsl(var(--shadow-color) / .55);
+  --search-border: #b0a89a;
+  --search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238dc1d8' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
 
@@ -209,6 +219,15 @@ input, select, textarea {
 }
 input::placeholder, textarea::placeholder { color: var(--text-muted); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 24%, transparent); }
+
+/* A search field: an icon, and a border you can see (#72). Same class on
+   every search in the planner, so they all read as one kind of thing. */
+input.search-field {
+  border: 1.5px solid var(--search-border);
+  padding-left: 34px;
+  background: var(--search-icon) no-repeat 10px 50% / 17px 17px, var(--surface);
+}
+input.search-field:focus { border-color: var(--primary); }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 .app-disclaimer {
@@ -461,6 +480,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .modal .status.warn { background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning); }
 .modal .status.bad { background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger); }
 .modal .desc { font-size: var(--fs-sm); color: var(--text); }
+/* A course the student counted toward a requirement off the Bulletin's list
+   (#72): its own line, in the panel's "needs attention" colour. */
+.audit-counted { display: block; color: var(--amber); font-style: italic; }
+.modal .desc.counted-why { margin-top: 4px; color: var(--text-muted); }
 .modal .row { display: flex; gap: var(--sp-2); margin-top: 14px; flex-wrap: wrap; }
 .modal .verbatim { font-size: var(--fs-xs); color: var(--text-muted); border-left: 3px solid var(--primary); padding-left: 10px; margin: 8px 0; }
 @media (max-width: 760px) {

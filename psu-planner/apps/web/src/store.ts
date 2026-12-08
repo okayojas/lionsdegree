@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import {
-  applyHonorsUpgrades, attachIug, auditHonors, buildItems, buildSchedule, changeProgram, declareProgram, detachIug,
+  applyHonorsUpgrades, attachIug, auditHonors, buildItems, buildSchedule, changeProgram, countIntoSlot, declareProgram, detachIug, fillSlot,
   optimizeSchedule, parseTermLabel, previewRemoveProgram, refineGenEdSlots, templateCourseCodes,
   withdrawProgram, carryCourseRefs, repairPrereqOrdering, termSequence, unrecordPriorCredit,
   type Catalog, type ChangeProgramResult, type CourseSpec, type PlanDoc, type PlanItem, type ProgramTemplate,
@@ -120,6 +120,9 @@ interface PlannerState {
   addCourseAt: (code: string, termIndex: number) => Promise<string>;
   /** Fill a Slot with a Course. Returns the toast. */
   fillSlotWith: (slotId: string, code: string, label: string) => Promise<string>;
+  /** Fill a Slot with a course NOT on its published list, recording that the
+   * student counted it (#72). One edit, so it is one entry in plan history. */
+  countSlotWith: (slotId: string, code: string, label: string, program: string) => Promise<string>;
   /** Make a what-if the student's Plan. A SWAP: the Plan it replaces
    * becomes a what-if in its place, so nothing is lost by one click.
    * Returns what to tell them. */
@@ -902,9 +905,16 @@ export const usePlanner = create<PlannerState>((set, get) => {
 
   fillSlotWith: async (slotId, code, label) => {
     const display = get().catalog[code]?.display ?? code;
-    if (!get().mutatePlan((p) => { p.slotFills[slotId] = code; })) return "";
+    if (!get().mutatePlan((p) => fillSlot(p, slotId, code))) return "";
     await get().refreshCatalog();
     return `Filled your ${label} slot with ${display}.`;
+  },
+
+  countSlotWith: async (slotId, code, label, program) => {
+    const display = get().catalog[code]?.display ?? code;
+    if (!get().mutatePlan((p) => countIntoSlot(p, slotId, code, program, label))) return "";
+    await get().refreshCatalog();
+    return `Counted ${display} toward your ${label}. It isn't on the Bulletin's list, so confirm it with your adviser.`;
   },
 
   deleteTerm: async (index) => {

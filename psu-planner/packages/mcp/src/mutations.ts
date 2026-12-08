@@ -37,6 +37,8 @@ import {
   declareProgram,
   describeCarry,
   withdrawProgram,
+  emptySlot,
+  fillSlot,
   type AddProgramResult,
   type AttachResult,
   type CourseSpec,
@@ -738,7 +740,7 @@ export async function executeMutation(
         // than disappearing, which is what the planner does too.
         if (filledSlot) {
           p.slotFills = { ...(p.slotFills ?? {}) };
-          delete p.slotFills[filledSlot];
+          emptySlot(p, filledSlot);
         }
 
         for (const t of p.terms) {
@@ -853,7 +855,7 @@ export async function executeMutation(
           suggestion: "Call suggest_slot_courses for this slot_id to see what does count.",
         };
       }
-      const r = await commit(ctx, name, (p) => { p.slotFills[slotId] = code; });
+      const r = await commit(ctx, name, (p) => fillSlot(p, slotId, code));
       if (refused(r)) return r!;
       return { ...r, filled: slotId, with: code, plan: planView(ctx, plan()) };
     }

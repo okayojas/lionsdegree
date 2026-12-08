@@ -139,6 +139,28 @@ describe("audit_requirements", () => {
     const r = (await call("audit_requirements")) as { programs: { slug: string }[] };
     expect(r.programs.length).toBeGreaterThan(0);
   });
+
+  it("counts, and marks, a course the student counted toward an elective the Bulletin doesn't list (#72)", async () => {
+    // HIST 497 is on no engineering list. The student counted it toward a
+    // Technical Elective, as course details lets them; the connector must
+    // agree with the planner that it counts, and say it was their call.
+    const whole = JSON.parse(fs.readFileSync(planPath, "utf-8"));
+    whole.plan.slotFills = { ...whole.plan.slotFills, "EL-6-9": "HIST 497" };
+    whole.plan.countedFills = { "EL-6-9": { program: "engineering-engineering-science-bs", label: "Technical Elective" } };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lionsdegree-counted-"));
+    const counted = path.join(dir, "plan.json");
+    fs.writeFileSync(counted, JSON.stringify(whole));
+    const c = await loadContext({ planPath: counted, catalogRoot: CATALOG });
+    const r = (await executeTool("audit_requirements", {}, c)) as {
+      programs: { audit: { sections: { rules: { used: string[]; counted?: string[] }[] }[] } }[];
+      counted_note: string;
+    };
+    const rules = r.programs[0]!.audit.sections.flatMap((s) => s.rules);
+    const rule = rules.find((x) => x.counted?.includes("HIST 497"));
+    expect(rule, "the counted course is not marked on any requirement").toBeDefined();
+    expect(rule!.used).toContain("HIST 497");
+    expect(r.counted_note).toMatch(/confirm with your adviser/);
+  });
 });
 
 describe("it needs nothing from the network", () => {

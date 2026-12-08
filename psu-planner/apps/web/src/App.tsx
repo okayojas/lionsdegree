@@ -15,7 +15,7 @@ import { currentUser, syncConfigured } from "./data/sync";
 import { PlanCanvas } from "./components/PlanCanvas";
 import { Dialog } from "./components/Dialog";
 import { CourseModal } from "./components/CourseModal";
-import { SlotFillPicker } from "./components/SlotFillPicker";
+import { SlotFillPicker, type SlotFill } from "./components/SlotFillPicker";
 import { SearchBox } from "./components/SearchBox";
 import { SidePanel } from "./components/SidePanel";
 import { ImportModal } from "./components/ImportModal";
@@ -286,10 +286,13 @@ export default function App() {
     setToast(await usePlanner.getState().addCourseAt(c.code, sem));
   };
 
-  const fillPickedSlot = async (slotId: string, label: string) => {
+  const fillPickedSlot = async ({ slotId, label, countedForProgram }: SlotFill) => {
     const c = pickedCourse!;
     setPickedCourse(null);
-    setToast(await usePlanner.getState().fillSlotWith(slotId, c.code, label));
+    const s = usePlanner.getState();
+    setToast(countedForProgram
+      ? await s.countSlotWith(slotId, c.code, label, countedForProgram)
+      : await s.fillSlotWith(slotId, c.code, label));
   };
 
   const removedCount = Object.keys(plan.removed ?? {}).length;
@@ -513,7 +516,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <SlotFillPicker course={pickedCourse} onFill={(slotId, label) => void fillPickedSlot(slotId, label)} />
+                <SlotFillPicker course={pickedCourse} onFill={(fill) => void fillPickedSlot(fill)} />
                 <p className="desc" style={{ marginTop: 12 }}><b>Or add as an extra course — which term?</b></p>
                 <div className="row">
                   {plan.terms.map((t, i) => (

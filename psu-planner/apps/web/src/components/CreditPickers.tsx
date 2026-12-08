@@ -183,6 +183,7 @@ export function CourseSearchPicker({ onAdd, placeholder }: { onAdd: (code: strin
   return (
     <div>
       <input
+        className="search-field"
         style={{ width: "100%" }}
         placeholder={placeholder ?? "Search any PSU course you've taken — code or title"}
         value={q}

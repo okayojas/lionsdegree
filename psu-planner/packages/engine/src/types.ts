@@ -151,6 +151,12 @@ export interface PlanDoc {
   completed: Record<string, boolean>;
   moves: Record<string, number>; // item id -> term index override
   slotFills: Record<string, string>; // slot id -> course code
+  /** Slots the student filled with a course that is NOT on the Slot's
+   * published list, keyed by Slot id (#72). Department lists change faster
+   * than the Bulletin, so the student may count a newer course; the audit
+   * then counts it toward the requirement behind the Slot and marks it.
+   * Keyed by Slot id so that emptying or removing the Slot drops it. */
+  countedFills?: Record<string, { program: string; label: string }>;
   added: { code: string; sem: number }[];
   /** Item ids removed from the plan — hidden from the chart and excluded from
    * credit totals until restored. */

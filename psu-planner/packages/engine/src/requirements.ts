@@ -234,10 +234,8 @@ function sectionCourses(section: ReqSection): string[] {
   return out;
 }
 
-/** Find the Pool that can fill a slot with the given label ("Foundational
- * Elective", "Technical Elective") from a program's requirement sections.
- * Returns null when no requirement matches the label at all. */
-export function resolveSlotPool(label: string, sections: ReqSection[], ctx?: PoolContext): Pool | null {
+/** The requirement rule a Slot's label names, and the section it sits in. */
+function matchSlotRule(label: string, sections: ReqSection[]): { rule: ReqRule; section: ReqSection } | null {
   const want = tokens(label);
   if (!want.length) return null;
 
@@ -257,6 +255,20 @@ export function resolveSlotPool(label: string, sections: ReqSection[], ctx?: Poo
       }
     }
   }
+  return best ? { rule: best.rule, section: best.section } : null;
+}
+
+/** The requirement rule behind a Slot, or null where its label names none.
+ * What a course the student counted toward the Slot is counted against (#72). */
+export function ruleForSlot(label: string, sections: ReqSection[]): ReqRule | null {
+  return matchSlotRule(label, sections)?.rule ?? null;
+}
+
+/** Find the Pool that can fill a slot with the given label ("Foundational
+ * Elective", "Technical Elective") from a program's requirement sections.
+ * Returns null when no requirement matches the label at all. */
+export function resolveSlotPool(label: string, sections: ReqSection[], ctx?: PoolContext): Pool | null {
+  const best = matchSlotRule(label, sections);
   if (!best) return null;
 
   const pool = poolFromRule(best.rule, ctx);

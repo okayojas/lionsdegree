@@ -854,6 +854,35 @@ Final visual identity (supersedes §5.1). User feedback drove it: earlier passes
     planner shares, so the landing page, Connect, About, Privacy and Terms do not download them.
   - **What it weighs:** Sample plans first paint 32.8 KB gzipped (document 15.6, stylesheet
     14.1, script 3.1; it was 28.2), ceiling 39. Landing first paint 23.8 KB, ceiling 28.
+- **Search fields you can see, and a course counted toward an elective the Bulletin doesn't list
+  (2026-12-08, #72).**
+  - **Search fields:** the four searches (courses, a course already taken, and programs in setup
+    and in Your programs) share one class: a magnifier drawn as a data: URI (img-src already
+    allows it; no new host), and a border token that clears 3:1 against the page in light and
+    dark. Tested against both themes, not eyeballed.
+  - **Counted course:** departments approve electives before the Bulletin lists them, and the
+    planner refused them. Course details now offers "Count toward <Slot> anyway" for an open
+    elective Slot whose list doesn't name the course, as a quieter second button. Owner's calls:
+    only in course details, not the requirements panel; the course counts as met but is always
+    marked "You counted this. It's not on the Bulletin list; confirm with your adviser."
+  - **Where the rule lives:** in the one requirements check the planner, the in-app assistant
+    and the connector share, so the three cannot disagree. The plan records the decision by
+    Slot id, so a record whose Slot is empty counts for nothing; the plain Fill paths clear it, so a
+    stale record can never vouch for a later fill. A counted course goes to its requirement
+    after exact courses and before choices and credit filters, so a broad filter cannot take it
+    first. A counted course that turns out to be on the list is not marked. One engine helper
+    each for a plain fill, an empty, and a count, so the planner, the assistant and the
+    connector cannot write the record three ways. Withdrawing a Program drops it.
+  - **Iron rule 2 ("never emit satisfied on a guess"):** not breached, because nothing is
+    guessed. The student states a fact the Bulletin hasn't caught up with, and every surface
+    says it is their statement and to confirm it with an adviser. The audit never counts an
+    unlisted course on its own.
+  - **Found by the review, and fixed:** the picker offered a count for a Slot whose requirement
+    is a fixed course, which the audit ignored (both now ask one predicate); a course on a list
+    given as sibling rows was marked as unlisted (marking now asks the Slot's Pool); a counted
+    course left a rule with no credit figure "partial".
+  - **Left as it was:** course details does not consult the Registry, so a Slot whose only list
+    is a Registry entry still offers "verify with your adviser", not a count. Older than #72.
 - **Plans are counted, anonymously, and the privacy policy says so (2026-11-16, #70).** The owner
   could not tell whether the planner was used: a Plan made without signing in is only in that
   browser, and few students sign in.

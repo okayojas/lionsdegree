@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   GENED_BUCKETS, SAT, SUMMER_MAX_CREDITS, UNK, auditGenEd, checkCourse, earliestLegalTerm,
-  countableCourses, majorDeptPrefixes, parseTermLabel, rankSlotPicks, resolveSlotPool,
+  countableCourses, emptySlot, fillSlot, majorDeptPrefixes, parseTermLabel, rankSlotPicks, resolveSlotPool,
   type Catalog, type PlanItem, type Pool, type ReqSection, type SlotSuggestions as SlotSuggestionsResult,
 } from "@psu-planner/engine";
 import { loadAuditIndex, loadProgramBySlug, loadSummary } from "../data/catalogClient";
@@ -182,7 +182,7 @@ export function CourseModal({ item, onClose }: { item: PlanItem; onClose: () => 
           <SlotSuggestions
             item={item}
             onFill={(code) => {
-              mutatePlan((p) => { p.slotFills[item.id] = code; });
+              mutatePlan((p) => fillSlot(p, item.id, code));
               void refreshCatalog(); // chosen course's subject may not be loaded yet
               onClose();
             }}
@@ -460,7 +460,7 @@ That is the earliest term where ${fix.blockedBy.join(" and ")} will be behind it
                   delete p.moves[item.id];
                 });
               } else if (item.fromSlot) {
-                mutatePlan((p) => { delete p.slotFills[item.id]; }); // back to an open slot
+                mutatePlan((p) => emptySlot(p, item.id)); // back to an open slot
               } else {
                 // A course carried from a program template (has `origin`) is
                 // required for the degree — warn plainly and point at the

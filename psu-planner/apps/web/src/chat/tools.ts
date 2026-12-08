@@ -2,8 +2,8 @@
  * the student's LOCAL plan via the store — the server never holds plan state.
  * Every executor returns a JSON-serializable result the model can read. */
 import {
-  GENED_BUCKETS, astCourses, auditGenEd, auditHonors, auditProgram, bucketAccepts, buildPool,
-  checkCourse, codeMatchesPool, countableCourses, credOf, majorDeptPrefixes, poolHasMembership,
+  COUNTED_NOTE, GENED_BUCKETS, astCourses, auditGenEd, auditHonors, auditProgram, bucketAccepts, buildPool, countedCourses,
+  checkCourse, codeMatchesPool, countableCourses, credOf, fillSlot, majorDeptPrefixes, poolHasMembership,
   progress, rankGenEdPicks, rankSlotPicks, resolveSlotPool, searchCatalog,
   type Catalog, type ReqSection, type ScheduleConstraint,
 } from "@psu-planner/engine";
@@ -440,7 +440,7 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
         }
       }
       const revFill = plan.rev;
-      s.mutatePlan((p) => { p.slotFills[slotId] = code; });
+      s.mutatePlan((p) => fillSlot(p, slotId, code));
       await s.refreshCatalog();
       record("fill_slot", `filled slot ${slotId} with ${code}`, revFill);
       return { ok: true, filled: slotId, with: code };
@@ -547,7 +547,7 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
       for (const slug of plan.programs) {
         const prog = await loadProgramBySlug<{ name: string; requirementSections: ReqSection[] }>(slug);
         if (!prog) { out[slug] = { error: "program data not found" }; continue; }
-        const audit = auditProgram(prog.requirementSections, pool, cat, coveredBy);
+        const audit = auditProgram(prog.requirementSections, pool, cat, coveredBy, countedCourses(plan, slug));
         out[slug] = {
           name: prog.name,
           totals: audit.totals,
@@ -558,6 +558,10 @@ export async function executeTool(name: string, args: Record<string, unknown>): 
             needs_manual_verification: sec.manual,
             open_items: sec.rules.filter((r) => r.status === "todo" || r.status === "partial")
               .map((r) => ({ requirement: r.label, credits_applied: r.creditsApplied, credits_needed: r.creditsNeeded })),
+            // Courses the student counted toward a requirement though the
+            // Bulletin's list doesn't name them (#72). Say so when they ask.
+            counted_by_student: sec.rules.filter((r) => r.counted?.length)
+              .map((r) => ({ requirement: r.label, courses: r.counted, note: COUNTED_NOTE })),
           })),
         };
       }

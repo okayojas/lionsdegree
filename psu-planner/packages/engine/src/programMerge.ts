@@ -716,6 +716,7 @@ export function removeProgram(
   // "Removed items" list naming courses for a Program they no longer have.
   for (const id of dropSlots) {
     delete plan.slotFills[id];
+    if (plan.countedFills) delete plan.countedFills[id];
     delete plan.moves[id];
     if (plan.removed) delete plan.removed[id];
   }

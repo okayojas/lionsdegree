@@ -1,19 +1,27 @@
 /** Given a course the student looked up, show which OPEN requirement slots it
  * can fill — Gen Ed (category-matched), or Foundational/Technical Elective
  * (matched against the program's published list). If a requirement has no
- * published list, the course can still be placed but is labelled adviser-verify. */
+ * published list, the course can still be placed but is labelled adviser-verify.
+ *
+ * A course that is NOT on a published list can still be counted toward it,
+ * as a quieter second choice (#72): departments approve electives faster than
+ * the Bulletin lists them. The requirements check then counts it and marks it. */
 import { useEffect, useState } from "react";
 import {
-  GENED_BUCKETS, bucketAccepts, codeMatchesPool, poolHasMembership, resolveSlotPool,
+  GENED_BUCKETS, bucketAccepts, codeMatchesPool, poolHasMembership, resolveSlotPool, slotTakesCountedCourses,
   type Course, type ReqSection,
 } from "@psu-planner/engine";
 import { loadProgramBySlug } from "../data/catalogClient";
 import { usePlanner } from "../store";
 
 const GENED_KEYS = new Set(GENED_BUCKETS.map((b) => b.key));
-type Row = { id: string; label: string; kind: "ge" | "approved" | "unverified" };
+type Row = { id: string; label: string; kind: "ge" | "approved" | "unverified" | "anyway"; program?: string };
 
-export function SlotFillPicker({ course, onFill }: { course: Course; onFill: (slotId: string, label: string) => void }) {
+/** What pressing a row does: fill the Slot, or count an unlisted course toward
+ * it (which needs the Slot's program, to record which requirement it is). */
+export type SlotFill = { slotId: string; label: string; countedForProgram?: string };
+
+export function SlotFillPicker({ course, onFill }: { course: Course; onFill: (fill: SlotFill) => void }) {
   const { plan, items } = usePlanner();
   const [rows, setRows] = useState<Row[] | null>(null);
 
@@ -40,7 +48,9 @@ export function SlotFillPicker({ course, onFill }: { course: Course; onFill: (sl
           const pool = sections && s.slotLabel ? resolveSlotPool(s.slotLabel, sections) : null;
           if (poolHasMembership(pool)) {
             if (codeMatchesPool(course.code, pool)) out.push({ id: s.id, label: s.slotLabel ?? "Elective", kind: "approved" });
-            // On a published list but this course isn't on it → don't offer it.
+            // On a published list but not this course: the list may be behind
+            // the department, so offer it as the student's own call.
+            else if (s.slotProgram && s.slotLabel && sections && slotTakesCountedCourses(s.slotLabel, sections)) out.push({ id: s.id, label: s.slotLabel, kind: "anyway", program: s.slotProgram });
           } else {
             // No published list — allow the placement but flag it adviser-verify.
             out.push({ id: s.id, label: s.slotLabel ?? "Elective", kind: "unverified" });
@@ -54,6 +64,7 @@ export function SlotFillPicker({ course, onFill }: { course: Course; onFill: (sl
   }, [course.code, plan?.rev]);
 
   if (!rows || !rows.length) return null;
+  const anyway = rows.some((r) => r.kind === "anyway");
   return (
     <>
       <p className="desc" style={{ marginTop: 12, marginBottom: 4 }}><b>Fill an open requirement slot</b></p>
@@ -61,18 +72,27 @@ export function SlotFillPicker({ course, onFill }: { course: Course; onFill: (sl
         {rows.map((r) => (
           <button
             key={r.id}
-            className={r.kind === "unverified" ? undefined : "primary"}
-            onClick={() => onFill(r.id, r.label)}
+            className={r.kind === "unverified" || r.kind === "anyway" ? undefined : "primary"}
+            onClick={() => onFill({ slotId: r.id, label: r.label, countedForProgram: r.kind === "anyway" ? r.program : undefined })}
             title={
               r.kind === "unverified" ? "No published list for this requirement — confirm with your adviser that it counts"
+              : r.kind === "anyway" ? "Not on this requirement's list in the Bulletin — count it only if your department approved it"
               : r.kind === "approved" ? "On this requirement's approved list"
               : "Qualifies for this Gen Ed category"
             }
           >
-            {r.kind === "unverified" ? `Use for ${r.label} · verify w/ adviser` : `Fill ${r.label}`}
+            {r.kind === "unverified" ? `Use for ${r.label} · verify w/ adviser`
+              : r.kind === "anyway" ? `Count toward ${r.label} anyway`
+              : `Fill ${r.label}`}
           </button>
         ))}
       </div>
+      {anyway && (
+        <p className="desc counted-why">
+          Not on the Bulletin's list for that requirement. Departments approve new electives before the Bulletin
+          catches up, so you can count it yourself. Your requirements will mark it; confirm it with your adviser.
+        </p>
+      )}
     </>
   );
 }
